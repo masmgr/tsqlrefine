@@ -161,95 +161,32 @@ public sealed class LineEndingHelpersTests
 
     #endregion
 
-    #region StripStandaloneCr
+    #region NormalizeStandaloneCr
 
     [Fact]
-    public void StripStandaloneCr_NullInput_ReturnsNull()
+    public void NormalizeStandaloneCr_NullInput_ReturnsNull()
     {
-        var result = LineEndingHelpers.StripStandaloneCr(null!);
-        Assert.Null(result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_EmptyString_ReturnsEmpty()
-    {
-        var result = LineEndingHelpers.StripStandaloneCr("");
-        Assert.Equal("", result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_NoCr_ReturnsUnchanged()
-    {
-        var input = "SELECT id\nFROM users";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal(input, result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_CrlfOnly_PreservesCrlf()
-    {
-        var input = "SELECT id\r\nFROM users\r\nWHERE 1=1";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal(input, result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_StandaloneCr_Removed()
-    {
-        var input = "SELECT id\rFROM users";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal("SELECT idFROM users", result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_MultipleStandaloneCr_AllRemoved()
-    {
-        var input = "SELECT\rid\rFROM\rusers";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal("SELECTidFROMusers", result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_MixedCrlfAndStandaloneCr_OnlyStandaloneRemoved()
-    {
-        var input = "SELECT id\r\nFROM users\rWHERE 1=1";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal("SELECT id\r\nFROM usersWHERE 1=1", result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_CrAtEndOfString_Removed()
-    {
-        var input = "SELECT id\r";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal("SELECT id", result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_ConsecutiveCr_AllRemoved()
-    {
-        var input = "SELECT\r\rid";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal("SELECTid", result);
-    }
-
-    [Fact]
-    public void StripStandaloneCr_CrBeforeCrlf_StandaloneRemovedCrlfPreserved()
-    {
-        // \r followed by \r\n: first \r is standalone (next char is \r, not \n), remove it
-        var input = "SELECT\r\r\nFROM";
-        var result = LineEndingHelpers.StripStandaloneCr(input);
-        Assert.Equal("SELECT\r\nFROM", result);
+        Assert.Null(LineEndingHelpers.NormalizeStandaloneCr(null!));
     }
 
     [Theory]
+    [InlineData("", "")]
+    [InlineData("SELECT id", "SELECT id")]
+    [InlineData("SELECT id\r\nFROM users", "SELECT id\r\nFROM users")]
+    [InlineData("SELECT id\rFROM users", "SELECT id\nFROM users")]
+    [InlineData("SELECT\rid\rFROM\rusers", "SELECT\nid\nFROM\nusers")]
+    [InlineData("SELECT id\r\nFROM users\rWHERE 1=1", "SELECT id\r\nFROM users\nWHERE 1=1")]
+    [InlineData("SELECT id\r", "SELECT id\n")]
+    [InlineData("SELECT\r\rid", "SELECT\n\nid")]
+    [InlineData("SELECT\r\r\nFROM", "SELECT\n\r\nFROM")]
     [InlineData("SELECT 'a\rb'", "SELECT 'a\rb'")]
     [InlineData("SELECT [a\rb]", "SELECT [a\rb]")]
     [InlineData("SELECT 1 /* a\rb */", "SELECT 1 /* a\rb */")]
-    [InlineData("SELECT 1 -- a\rb", "SELECT 1 -- a\rb")]
-    public void StripStandaloneCr_ProtectedContent_PreservesCr(string input, string expected)
+    [InlineData("SELECT 1 -- a\rb", "SELECT 1 -- a\nb")]
+    [InlineData("-- a\r\nSELECT 1", "-- a\r\nSELECT 1")]
+    public void NormalizeStandaloneCr_OnlyNormalizesUnprotectedLineBreaks(string input, string expected)
     {
-        Assert.Equal(expected, LineEndingHelpers.StripStandaloneCr(input));
+        Assert.Equal(expected, LineEndingHelpers.NormalizeStandaloneCr(input));
     }
 
     #endregion

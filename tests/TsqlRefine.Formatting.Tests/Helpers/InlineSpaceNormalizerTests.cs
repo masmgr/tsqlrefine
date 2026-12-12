@@ -311,7 +311,7 @@ WHERE  o.OrderDate  >=  '2024-01-01'";
         // CR alone is not recognized as a line ending by DetectLineEnding,
         // so it is treated as a regular character within a single line.
         // Note: In the full formatting pipeline (SqlFormatter.Format()),
-        // standalone CRs are stripped before this normalizer runs.
+        // standalone CRs are normalized to LF before this normalizer runs.
         var input = "SELECT id,name\rFROM users";
         var result = InlineSpaceNormalizer.Normalize(input, _defaultOptions);
         Assert.Equal("SELECT id, name\rFROM users", result);

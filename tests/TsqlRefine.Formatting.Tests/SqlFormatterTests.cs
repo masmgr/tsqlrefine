@@ -387,45 +387,28 @@ WHERE u.status IN (
         Assert.Contains(", email", result);
     }
 
+    [Theory]
+    [InlineData("SELECT a -- note,\n, b FROM t;", "SELECT a, -- note,\nb FROM t;\n")]
+    [InlineData("SELECT 'a\n--b'\n, c FROM t;", "SELECT 'a\n--b',\nc FROM t;\n")]
+    [InlineData("SELECT 'a\nb--c'\n, d FROM t;", "SELECT 'a\nb--c',\nd FROM t;\n")]
+    [InlineData("SELECT 'one\ntwo' -- hi\n, c FROM t;", "SELECT 'one\ntwo', -- hi\nc FROM t;\n")]
+    public void Format_TrailingComma_PreservesStringsAndComments(string sql, string expected)
+    {
+        Assert.Equal(expected, SqlFormatter.Format(sql));
+        Assert.Equal(expected, SqlFormatter.Format(expected));
+    }
+
     #region StandaloneCR
 
-    [Fact]
-    public void Format_StandaloneCr_StrippedFromOutput()
+    [Theory]
+    [InlineData("SELECT id\rFROM users", "SELECT id\nFROM users")]
+    [InlineData("SELECT 1 -\r-2;", "SELECT 1 -\n-2;")]
+    [InlineData("SELECT id\rFROM users\rWHERE 1 = 1", "SELECT id\nFROM users\nWHERE 1 = 1")]
+    [InlineData("SELECT id\r\nFROM users\rWHERE 1 = 1", "SELECT id\r\nFROM users\r\nWHERE 1 = 1")]
+    public void Format_StandaloneCr_PreservesTokenBoundaries(string sql, string expected)
     {
-        var sql = "SELECT id\rFROM users";
         var options = new FormattingOptions { InsertFinalNewline = false };
-        var result = SqlFormatter.Format(sql, options);
-
-        // Standalone CR removed; "id" and "FROM" joined
-        Assert.DoesNotContain("\r", result);
-        Assert.DoesNotContain("\n", result);
-        Assert.Contains("SELECT", result);
-        Assert.Contains("FROM", result);
-    }
-
-    [Fact]
-    public void Format_CrlfPreserved_WhenStandaloneCrStripped()
-    {
-        var sql = "SELECT id\r\nFROM users\rWHERE 1=1";
-        var options = new FormattingOptions { InsertFinalNewline = false, LineEnding = LineEnding.CrLf };
-        var result = SqlFormatter.Format(sql, options);
-
-        // CRLF preserved, standalone CR removed
-        Assert.Contains("\r\n", result);
-        // No standalone CR should remain
-        Assert.DoesNotContain("\rW", result);
-    }
-
-    [Fact]
-    public void Format_OnlyStandaloneCr_ProducesSingleLine()
-    {
-        var sql = "select id\rfrom users\rwhere 1=1";
-        var options = new FormattingOptions { InsertFinalNewline = false };
-        var result = SqlFormatter.Format(sql, options);
-
-        // All standalone CRs stripped; becomes single line
-        Assert.DoesNotContain("\r", result);
-        Assert.DoesNotContain("\n", result);
+        Assert.Equal(expected, SqlFormatter.Format(sql, options));
     }
 
     [Fact]

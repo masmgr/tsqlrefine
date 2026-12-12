@@ -50,13 +50,13 @@ internal static class LineEndingHelpers
     }
 
     /// <summary>
-    /// Removes standalone CR characters (\r not followed by \n) outside protected
+    /// Normalizes standalone CR characters (\r not followed by \n) outside protected
     /// regions. CRLF sequences and content in strings, quoted identifiers, and
     /// comments are preserved intact.
     /// </summary>
     /// <param name="input">The input string to process</param>
-    /// <returns>String with standalone CR characters removed</returns>
-    public static string StripStandaloneCr(string input)
+    /// <returns>String with standalone CR characters converted to LF</returns>
+    public static string NormalizeStandaloneCr(string input)
     {
         if (string.IsNullOrEmpty(input))
         {
@@ -83,32 +83,20 @@ internal static class LineEndingHelpers
 
             if (ProtectedRegionTracker.IsLineCommentStart(input, i))
             {
-                var lineEnd = input.IndexOf('\n', i);
+                var lineEnd = input.IndexOfAny(['\r', '\n'], i);
                 if (lineEnd < 0)
                 {
                     sb.Append(input.AsSpan(i));
                     break;
                 }
 
-                sb.Append(input.AsSpan(i, lineEnd - i + 1));
-                i = lineEnd + 1;
+                sb.Append(input.AsSpan(i, lineEnd - i));
+                i = lineEnd;
                 continue;
             }
 
-            var c = input[i];
-            if (c == '\r')
-            {
-                // Keep CR only if followed by LF (CRLF pair)
-                if (i + 1 < input.Length && input[i + 1] == '\n')
-                {
-                    sb.Append('\r');
-                }
-            }
-            else
-            {
-                sb.Append(c);
-            }
-
+            var standaloneCr = input[i] == '\r' && (i + 1 == input.Length || input[i + 1] != '\n');
+            sb.Append(standaloneCr ? '\n' : input[i]);
             i++;
         }
 
