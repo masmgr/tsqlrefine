@@ -40,8 +40,8 @@ public static class SqlFormatter
                 : string.Empty;
         }
 
-        // Strip standalone CR characters (\r not followed by \n) before any normalizer runs
-        sql = LineEndingHelpers.StripStandaloneCr(sql);
+        // Normalize standalone CR characters (\r not followed by \n) before any normalizer runs
+        sql = LineEndingHelpers.NormalizeStandaloneCr(sql);
 
         // Apply keyword space normalization (collapse multi-space between compound keyword pairs)
         var keywordNormalized = KeywordSpaceNormalizer.Normalize(sql, options);

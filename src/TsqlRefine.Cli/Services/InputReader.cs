@@ -25,7 +25,7 @@ public sealed class InputReader
         TextWriter stderr)
     {
         var inputs = new List<SqlInput>();
-        var encodings = new Dictionary<string, Encoding>(StringComparer.OrdinalIgnoreCase);
+        var encodings = new Dictionary<string, Encoding>(StringComparer.Ordinal);
 
         var paths = new List<string>(args.Paths.Count);
         var readFromStdin = args.Stdin;

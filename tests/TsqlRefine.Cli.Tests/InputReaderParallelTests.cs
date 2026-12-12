@@ -1,3 +1,4 @@
+using System.Text;
 using TsqlRefine.Cli.Services;
 
 namespace TsqlRefine.Cli.Tests;
@@ -29,6 +30,33 @@ public sealed class InputReaderParallelTests
         finally
         {
             Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ReadInputsAsync_CaseDistinctFiles_KeepSeparateWriteEncodings()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var first = Path.Combine(directory.FullName, "Test.sql");
+            var second = Path.Combine(directory.FullName, "test.sql");
+            await File.WriteAllTextAsync(first, "select 1;", Encoding.Unicode);
+            if (File.Exists(second))
+            {
+                return; // Case-insensitive file system.
+            }
+
+            await File.WriteAllTextAsync(second, "select 2;", Encoding.UTF8);
+            var args = CliParser.Parse(["format", first, second]);
+            var result = await new InputReader().ReadInputsAsync(args, TextReader.Null, [], TextWriter.Null);
+
+            Assert.Equal(Encoding.Unicode.CodePage, result.WriteEncodings[first].CodePage);
+            Assert.Equal(Encoding.UTF8.CodePage, result.WriteEncodings[second].CodePage);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
         }
     }
 }

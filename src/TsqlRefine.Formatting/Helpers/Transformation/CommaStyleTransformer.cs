@@ -116,37 +116,27 @@ public static class CommaStyleTransformer
         var lineEnding = LineEndingHelpers.DetectLineEnding(input);
         var lines = LineEndingHelpers.SplitByLineEnding(input, lineEnding);
         var tracker = new ProtectedRegionTracker();
-        var leadingCommaLines = new bool[lines.Length];
+        var targetIndex = -1;
+        var targetCommentStart = -1;
 
         for (var i = 0; i < lines.Length; i++)
         {
-            var line = lines[i];
-
-            // Check if this line starts with a comma outside protected regions.
-            // This also advances protected-region state for the current line.
-            var hasLeadingComma = FindLeadingComma(line, tracker);
-
-            if (hasLeadingComma)
+            if (targetIndex >= 0 && !tracker.IsInProtectedRegion() &&
+                lines[i].TrimStart().StartsWith(','))
             {
-                leadingCommaLines[i] = true;
-            }
-        }
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (!leadingCommaLines[i])
-            {
-                continue;
+                lines[targetIndex] = AppendTrailingComma(lines[targetIndex], targetCommentStart);
+                lines[i] = RemoveLeadingComma(lines[i]);
             }
 
-            var targetIndex = FindTrailingCommaTargetIndex(lines, i - 1);
-            if (targetIndex < 0)
+            // Scan once, carrying quote and block comment state across physical lines.
+            // Record offsets after removing any leading comma from this line.
+            var commentStart = FindLineCommentStart(lines[i], tracker);
+            var code = commentStart < 0 ? lines[i].AsSpan() : lines[i].AsSpan(0, commentStart);
+            if (!code.IsWhiteSpace())
             {
-                continue;
+                targetIndex = i;
+                targetCommentStart = commentStart;
             }
-
-            lines[i] = RemoveLeadingComma(lines[i]);
-            lines[targetIndex] = AppendTrailingComma(lines[targetIndex]);
         }
 
         var result = new StringBuilder(input.Length + 16);
@@ -182,7 +172,7 @@ public static class CommaStyleTransformer
         for (var i = 0; i < trimmed.Length;)
         {
             // Check for line comment first
-            if (ProtectedRegionTracker.IsLineCommentStart(trimmed, i))
+            if (!tracker.IsInProtectedRegion() && ProtectedRegionTracker.IsLineCommentStart(trimmed, i))
             {
                 // Rest of line is comment
                 break;
@@ -270,89 +260,6 @@ public static class CommaStyleTransformer
         return leadingWhitespace + ", " + nextTrimStart;
     }
 
-    /// <summary>
-    /// Finds a leading comma on a line, skipping commas inside protected regions.
-    /// Returns true if the first non-whitespace content on the line is a comma
-    /// outside protected regions.
-    /// </summary>
-    private static bool FindLeadingComma(string line, ProtectedRegionTracker tracker)
-    {
-        var trimmed = line.TrimStart();
-        if (string.IsNullOrEmpty(trimmed))
-        {
-            return false;
-        }
-
-        // If already in a protected region, advance through the line to update state
-        if (tracker.IsInProtectedRegion())
-        {
-            for (var i = 0; i < trimmed.Length;)
-            {
-                if (tracker.TryAdvance(trimmed, ref i))
-                {
-                    continue;
-                }
-
-                i++;
-            }
-
-            return false;
-        }
-
-        // Check if line starts with comma (outside protected regions)
-        var hasLeadingComma = trimmed[0] == ',';
-
-        // Advance tracker state through the entire line regardless
-        for (var i = 0; i < trimmed.Length;)
-        {
-            if (ProtectedRegionTracker.IsLineCommentStart(trimmed, i))
-            {
-                break;
-            }
-
-            if (tracker.TryAdvance(trimmed, ref i))
-            {
-                continue;
-            }
-
-            i++;
-        }
-
-        return hasLeadingComma;
-    }
-
-    private static int FindTrailingCommaTargetIndex(string[] lines, int startIndex)
-    {
-        for (var i = startIndex; i >= 0; i--)
-        {
-            if (CanReceiveTrailingComma(lines[i]))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private static bool CanReceiveTrailingComma(string line)
-    {
-        var trimmedEnd = line.TrimEnd();
-        if (trimmedEnd.Length == 0)
-        {
-            return false;
-        }
-
-        var trimmedStart = trimmedEnd.TrimStart();
-
-        // Avoid appending to pure line comments; move comma to prior code line instead.
-        if (trimmedStart.StartsWith("--", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
     private static string RemoveLeadingComma(string line)
     {
         var trimmed = line.TrimStart();
@@ -373,39 +280,19 @@ public static class CommaStyleTransformer
         return leadingWhitespace + afterComma;
     }
 
-    private static string AppendTrailingComma(string line)
+    private static string AppendTrailingComma(string line, int commentStart)
     {
-        var trimmed = line.TrimEnd();
-        if (trimmed.Length == 0)
-        {
-            return line + ",";
-        }
-
-        if (trimmed[^1] == ',')
+        var code = (commentStart < 0 ? line : line[..commentStart]).TrimEnd();
+        if (code.EndsWith(','))
         {
             return line;
         }
 
-        var lineCommentStart = FindLineCommentStart(trimmed);
-        if (lineCommentStart >= 0)
-        {
-            var beforeComment = trimmed[..lineCommentStart].TrimEnd();
-            if (beforeComment.Length == 0)
-            {
-                return line;
-            }
-
-            var commentPart = trimmed[lineCommentStart..];
-            return $"{beforeComment}, {commentPart}";
-        }
-
-        return trimmed + ",";
+        return commentStart < 0 ? code + "," : $"{code}, {line[commentStart..]}";
     }
 
-    private static int FindLineCommentStart(string line)
+    private static int FindLineCommentStart(string line, ProtectedRegionTracker tracker)
     {
-        var tracker = new ProtectedRegionTracker();
-
         for (var i = 0; i < line.Length;)
         {
             if (ProtectedRegionTracker.IsLineCommentStart(line, i) && !tracker.IsInProtectedRegion())
